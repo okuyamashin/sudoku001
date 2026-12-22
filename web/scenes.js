@@ -8,7 +8,11 @@ const readingTime = (text) => 2 + text.length * 0.1;
 /** ランク 1 の手は説明せず、流れだけを見せる */
 const QUICK = { focus: 0.7, result: 0.4 };
 
-const forVoice = (text) => text.replace(/・/g, "、").replace(/ → /g, "、").replace(/（.*?）/g, "");
+const LETTERS = { X: "エックス", Y: "ワイ", Z: "ゼット", W: "ダブリュー" };
+
+const forVoice = (text) => text
+  .replace(/([WXYZ]+)-Wing/g, (_, letters) => [...letters].map((c) => LETTERS[c]).join("") + "ウイング")
+  .replace(/・/g, "、").replace(/ → /g, "、").replace(/（.*?）/g, "");
 
 /** 読み上げる文。耳で追えるように、マスが多いときは数だけを言う */
 function narrate(step) {

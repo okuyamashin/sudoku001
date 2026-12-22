@@ -48,3 +48,8 @@ button:disabled { opacity: .45; cursor: default; }
 .techniques button { min-height: 36px; padding: 4px 10px; font-size: 14px; }
 .techniques span { margin-right: 6px; color: var(--soft); font-size: 12px; }
 .techniques + button { margin-top: 12px; }
+#irodori-setup { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+#irodori-setup p { margin: 0 0 12px; }
+#voice-status { color: var(--soft); font-size: 14px; }
+footer { margin-top: 48px; color: var(--soft); font-size: 13px; }
+footer a { color: var(--blue); }

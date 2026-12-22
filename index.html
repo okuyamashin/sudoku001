@@ -37,7 +37,21 @@
       <label>速さ
         <select id="speed"><option value="0.75">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.5">1.5倍</option><option value="2">2倍</option></select>
       </label>
-      <label id="voice-label"><input id="voice" type="checkbox" checked> ランク2以上を読み上げる</label>
+      <label>ランク2以上の声
+        <select id="voice">
+          <option value="none">なし</option>
+          <option value="browser">ブラウザの声</option>
+          <option value="irodori">Irodori（高品質）</option>
+        </select>
+      </label>
+      <span id="voice-status" role="status"></span>
+    </div>
+    <div id="irodori-setup" hidden>
+      <p>Irodoriの声を使うには、初回だけ<strong>約720MB</strong>のダウンロードが必要です。データはこのブラウザに保存され、音声はお使いのパソコンの中で作られます。</p>
+      <div class="row">
+        <button id="irodori-load" class="primary">ダウンロードして使う</button>
+        <button id="irodori-cancel">やめる</button>
+      </div>
     </div>
     <div class="row controls export">
       <label>動画の向き
@@ -53,6 +67,7 @@
     <h2>全手順</h2>
     <ol id="steps"></ol>
   </section>
+  <footer>高品質の声は、<a href="https://huggingface.co/hdae/karume-irodori-v4.1-small-mf">Irodori-TTS（Karume版）</a>による合成音声です。</footer>
 </main>
 <script type="module" src="web/app.js"></script>
 </body>
