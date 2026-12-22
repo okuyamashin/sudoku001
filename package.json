@@ -1,0 +1,9 @@
+{
+  "name": "sudoku001",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'test/*.test.js'",
+    "analyze": "node scripts/analyze.js"
+  }
+}
