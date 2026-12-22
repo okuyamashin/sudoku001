@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><title>動画の書き出し</title><canvas id="c"></canvas>
+<script type="module">
+import { muxMp4 } from "../web/mp4.js";
+const dir = location.search.slice(1);
+const post = (name, body) => fetch(`/__save/${name}`, { method: "POST", body });
+try {
+  const { FPS, H, W, buildTimeline, draw } = await import(`./${dir}/movie.js`);
+  const { scenes, speak } = await import(`./${dir}/scenes.js`);
+  const audio = new AudioContext();
+  const voices = await Promise.all(scenes.map(async (_, n) => {
+    const base = `${dir}/audio/${String(n + 1).padStart(2, "0")}`;
+    const meta = await (await fetch(`${base}.json`)).json();
+    const sound = await audio.decodeAudioData(await (await fetch(`${base}.mp3`)).arrayBuffer());
+    return { ...meta, duration: sound.duration };
+  }));
+  const timeline = buildTimeline(voices, speak);
+  const canvas = Object.assign(document.getElementById("c"), { width: W, height: H }), g = canvas.getContext("2d", { alpha: false });
+  const last = Object.assign(document.createElement("canvas"), { width: W, height: H }), lg = last.getContext("2d", { alpha: false });
+  await document.fonts.ready;
+  const samples = []; let avcC, failure;
+  const encoder = new VideoEncoder({
+    output(chunk, meta) {
+      const x = meta?.decoderConfig?.description;
+      if (x) avcC ??= new Uint8Array(ArrayBuffer.isView(x) ? x.buffer.slice(x.byteOffset, x.byteOffset + x.byteLength) : x);
+      const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({ data, key: chunk.type === "key" });
+    },
+    error: (e) => (failure = e),
+  });
+  encoder.configure({ codec: "avc1.640028", width: W, height: H, framerate: FPS, bitrate: 6_000_000, avc: { format: "avc" }, latencyMode: "realtime" });
+  let frame = 0;
+  for (const [n, item] of timeline.entries()) {
+    for (let k = 0; k < Math.round(item.length * FPS); k++, frame++) {
+      const t = k / FPS;
+      draw(g, item, t);
+      if (n && t < 0.4) { g.globalAlpha = 1 - t / 0.4; g.drawImage(last, 0, 0); g.globalAlpha = 1; }
+      const image = new VideoFrame(canvas, { timestamp: (frame * 1e6) / FPS, duration: 1e6 / FPS });
+      encoder.encode(image, { keyFrame: frame % 60 === 0 }); image.close();
+      while (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 1));
+      if (failure) throw failure;
+    }
+    lg.drawImage(canvas, 0, 0);
+  }
+  await encoder.flush();
+  await post("video.mp4", muxMp4({ video: { width: W, height: H, fps: FPS, avcC, samples }, audio: null }));
+  await post("done.json", JSON.stringify({ frames: frame, scenes: timeline.map((i) => ({ title: i.scene.title, start: i.start, length: i.length, voiceAt: i.voiceAt })) }));
+} catch (e) { await post("done.json", JSON.stringify({ error: `${e}\n${e.stack}` })); }
+</script></html>
