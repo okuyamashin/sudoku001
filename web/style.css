@@ -6,7 +6,7 @@ main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { margin: 0; font-size: 28px; }
 h2 { font-size: 18px; margin: 32px 0 8px; }
 .lead { margin: 4px 0 24px; color: var(--soft); }
-#editor { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
+#editor, #play-view { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
 #grid { display: grid; grid-template-columns: repeat(9, 1fr); border: 3px solid var(--ink); background: #fff; }
 #grid input { width: 100%; min-width: 0; aspect-ratio: 1; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; text-align: center; font-family: inherit; font-size: clamp(16px, 4.6vw, 24px); font-weight: 600; color: var(--ink); background: none; }
 #grid input:nth-child(3n) { border-right: 2px solid var(--ink); }
@@ -15,7 +15,37 @@ h2 { font-size: 18px; margin: 32px 0 8px; }
 #grid input:nth-child(n+73) { border-bottom: 0; }
 #grid input:focus { outline: 3px solid var(--blue); outline-offset: -3px; }
 #grid input.bad { background: #fbdedb; color: #a3211b; }
+#play-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); border: 3px solid var(--ink); background: #fff; touch-action: manipulation; }
+#play-grid button { display: grid; place-items: center; position: relative; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; font-size: clamp(20px, 5.6vw, 27px); line-height: 1; }
+#play-grid button:nth-child(3n) { border-right: 2px solid var(--ink); }
+#play-grid button:nth-child(9n) { border-right: 0; }
+#play-grid button:nth-child(n+19):nth-child(-n+27), #play-grid button:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--ink); }
+#play-grid button:nth-child(n+73) { border-bottom: 0; }
+#play-grid button:has(i) { grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: stretch; padding: 2px; }
+#play-grid button::after { content: ""; position: absolute; inset: 1px; border: 3px solid var(--ring, transparent); pointer-events: none; }
+#play-grid button:focus-visible { outline: none; }
+#play-grid .selected::after { border-color: var(--blue); border-style: dashed; }
+#play-grid .given { font-weight: 700; }
+#play-grid .mine { color: var(--blue); font-weight: 500; }
+#play-grid button.same { background: #fdf0d5; }
+#play-grid button.bad { background: #fbdedb; color: #a3211b; }
+#play-grid i { display: grid; place-items: center; border-radius: 50%; color: var(--soft); font-size: clamp(9px, 2.7vw, 12px); font-style: normal; }
+#play-grid i.same { background: #f6d48a; color: var(--ink); font-weight: 700; }
+#play-grid i.mark { color: #fff; font-weight: 700; }
+#play-grid i.kill { text-decoration: line-through; }
+#pad { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+#pad button { min-height: 48px; padding: 0; font-size: 20px; font-weight: 600; }
+[aria-pressed="true"] { border-color: var(--blue); background: #e4eefa; }
+.mode[aria-pressed="true"] { font-weight: 600; }
+#play-help { padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+#play-help p { margin: 0 0 8px; }
+#play-help p:last-child { margin: 0; }
+.lesson { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.lesson-name, .done { font-weight: 700; }
+.lesson .put { color: #1b7f4b; font-weight: 600; }
+.lesson .kill { color: #c8322b; font-weight: 600; }
 .side { display: grid; gap: 12px; }
+#maker { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font: 15px/1.5 ui-monospace, Menlo, monospace; resize: vertical; word-break: break-all; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 button, select, #download { min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
@@ -39,7 +69,8 @@ button:disabled { opacity: .45; cursor: default; }
 #steps b { font-weight: 600; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) {
-  #editor { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  #editor, #play-view { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  #play-grid button::after { border-width: 2px; }
   #steps button { grid-template-columns: 2.5em minmax(0, 1fr); }
   #steps button span:last-child { grid-column: 2; }
 }

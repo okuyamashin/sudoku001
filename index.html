@@ -16,24 +16,49 @@
 <meta property="og:image:alt" content="数独の盤面で、9が入る場所を1つにしぼる図">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' rx='1.5' fill='%231d5fa8'/><path d='M3.3 1.5v6M5.7 1.5v6M1.5 3.3h6M1.5 5.7h6' stroke='white' stroke-width='.6'/></svg>">
-<link rel="stylesheet" href="web/style.css">
+<link rel="stylesheet" href="web/style.css?v=2">
 </head>
 <body>
 <main>
   <h1>数独の解説</h1>
-  <p class="lead">盤を入れると、解けるかどうかを判定し、名前付きのテクニックで一手ずつ解説します。</p>
+  <p class="lead">盤を入れると、解けるかどうかを判定し、名前付きのテクニックで一手ずつ解説します。問題を作って遊ぶこともできます。</p>
 
   <section id="editor" aria-label="問題の入力">
     <div id="grid" role="group" aria-label="数独の盤面"></div>
     <div class="side">
+      <div id="maker" class="row" role="group" aria-label="問題を作る">
+        <label>ランク <select id="make-rank"></select></label>
+        <label>テクニック <select id="make-technique"><option value="">指定なし</option></select></label>
+        <button id="make">問題を作る</button>
+      </div>
       <label for="paste">81文字で貼り付け（空白は 0 か .）</label>
       <textarea id="paste" rows="3" spellcheck="false" autocomplete="off"></textarea>
       <div class="row"><span>例題</span><span id="samples" class="row"></span></div>
       <div class="row">
+        <button id="start-play" class="primary">遊ぶ</button>
         <button id="explain" class="primary">判定して解説</button>
         <button id="clear">全部消す</button>
       </div>
+      <button id="resume" hidden>前の問題の続きから遊ぶ</button>
       <div id="verdict" role="status"></div>
+    </div>
+  </section>
+
+  <section id="play-view" hidden aria-label="遊ぶ">
+    <div id="play-grid" role="group" aria-label="遊んでいる盤面"></div>
+    <div class="side">
+      <div class="row" role="group" aria-label="数字ボタンの働き">
+        <button id="mode-digit" class="mode">数字を入れる</button>
+        <button id="mode-memo" class="mode">メモを消す・戻す</button>
+      </div>
+      <div id="pad" role="group" aria-label="数字"></div>
+      <div class="row">
+        <button id="undo">1つ戻す</button>
+        <button id="erase">数字を消す</button>
+        <button id="restart">最初から</button>
+      </div>
+      <div id="play-help" role="status"></div>
+      <div class="row"><button id="leave-play">問題の入力に戻る</button></div>
     </div>
   </section>
 
@@ -80,6 +105,6 @@
   </section>
   <footer>高品質の声は、<a href="https://huggingface.co/hdae/karume-irodori-v4.1-small-mf">Irodori-TTS（Karume版）</a>による合成音声です。</footer>
 </main>
-<script type="module" src="web/app.js"></script>
+<script type="module" src="web/app.js?v=2"></script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 import { cellName, describe } from "../src/techniques.js";
 import { boardDigits, findClashes, parseBoard, summarize } from "../src/explain.js";
+import { MAX_GENERATED_RANK, SELECTABLE } from "../src/generate.js";
+import { openPlay, savedGame } from "./play.js";
 import { drawScene } from "./render.js";
 import { makeScenes } from "./scenes.js";
 import { SAMPLES } from "./samples.js";
@@ -93,6 +95,7 @@ let exporting = null;
 function cancelWork() {
   worker?.terminate();
   worker = null;
+  stopMaking();
   exporting?.abort();
   stop();
 }
@@ -106,7 +109,8 @@ function say(...lines) {
   }));
 }
 
-function judge() {
+/** 盤を判定し、結果を show に渡す */
+function judge(show) {
   resetResult();
   const puzzle = readBoard();
   say("判定しています…");
@@ -119,7 +123,7 @@ function judge() {
   };
   worker.onmessage = ({ data }) => {
     finish();
-    showResult(data);
+    show(data);
   };
   worker.onerror = (e) => {
     finish();
@@ -127,7 +131,7 @@ function judge() {
   };
   worker.postMessage({ puzzle });
 }
-$("explain").addEventListener("click", judge);
+$("explain").addEventListener("click", () => judge(showResult));
 
 function showResult(result) {
   for (const i of result.cells ?? []) inputs[i].classList.add("bad");
@@ -189,6 +193,86 @@ function techniqueList(result) {
   }
   return list;
 }
+
+// ---- 遊ぶ ----
+
+function startPlay(game) {
+  resetResult();
+  $("editor").hidden = true;
+  openPlay(game);
+  $("play-view").scrollIntoView({ block: "start" });
+}
+
+const showResume = () => ($("resume").hidden = !savedGame());
+showResume();
+
+$("start-play").addEventListener("click", () => judge((result) => {
+  if (!result.solution) return showResult(result); // 解が1つに決まらない盤では遊べない
+  if (result.puzzle === result.solution) return say("もう全部埋まっています。");
+  startPlay(result);
+}));
+$("resume").addEventListener("click", () => {
+  const game = savedGame();
+  setBoard(game.puzzle);
+  startPlay(game);
+});
+$("leave-play").addEventListener("click", () => {
+  $("play-view").hidden = true;
+  $("editor").hidden = false;
+  showResume();
+});
+
+// ---- 問題を作る ----
+
+let makers = [];
+
+for (let rank = 1; rank <= MAX_GENERATED_RANK; rank++) $("make-rank").add(new Option(`${rank}（${RANK_NAMES[rank]}）`, rank));
+for (const { id, name, rank } of SELECTABLE) $("make-technique").add(new Option(`${name}（ランク${rank}）`, id));
+const chosenTechnique = () => SELECTABLE.find((t) => t.id === $("make-technique").value);
+
+// テクニックのランクが上限を超えないよう、あとから選んだほうに合わせる
+$("make-technique").addEventListener("change", () => {
+  const technique = chosenTechnique();
+  if (technique?.rank > Number($("make-rank").value)) $("make-rank").value = technique.rank;
+});
+$("make-rank").addEventListener("change", () => {
+  if (chosenTechnique()?.rank > Number($("make-rank").value)) $("make-technique").value = "";
+});
+
+function stopMaking() {
+  for (const maker of makers) maker.terminate();
+  makers = [];
+  $("make").textContent = "問題を作る";
+}
+
+$("make").addEventListener("click", () => {
+  if (makers.length) return resetResult(); // 作っている間は「やめる」ボタンになる
+  resetResult();
+  const rank = Number($("make-rank").value);
+  const technique = chosenTechnique();
+  say("問題を作っています…");
+  $("make").textContent = "やめる";
+  // 当たりが出るまで作り直すので、手分けして一番早くできたものを使う。CPU は半分まで、最大 4 つ
+  const count = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+  makers = Array.from({ length: count }, () => {
+    const maker = new Worker(new URL("./generate-worker.js", import.meta.url), { type: "module" });
+    maker.onmessage = ({ data }) => {
+      if (!makers.includes(maker)) return; // 先に別の問題ができた
+      setBoard(data.puzzle);
+      say(
+        `ランク${data.rank}の問題ができました。${technique ? `解説には${technique.name}が出てきます。` : ""}`,
+        "「遊ぶ」で解けます。答えと解き方は「判定して解説」で見られます。",
+      );
+    };
+    maker.onerror = (e) => {
+      if (!makers.includes(maker)) return;
+      resetResult();
+      say(`問題を作っている間に問題が起きました: ${e.message}`);
+    };
+    maker.postMessage({ rank, technique: technique?.id });
+    return maker;
+  });
+});
 
 // ---- 再生 ----
 
