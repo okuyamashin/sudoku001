@@ -43,3 +43,8 @@ button:disabled { opacity: .45; cursor: default; }
   #steps button { grid-template-columns: 2.5em minmax(0, 1fr); }
   #steps button span:last-child { grid-column: 2; }
 }
+.rank strong { font-size: 22px; margin-right: 4px; }
+.techniques { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.techniques button { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.techniques span { margin-right: 6px; color: var(--soft); font-size: 12px; }
+.techniques + button { margin-top: 12px; }

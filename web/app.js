@@ -1,5 +1,5 @@
 import { cellName, describe } from "../src/techniques.js";
-import { boardDigits, findClashes, parseBoard } from "../src/explain.js";
+import { boardDigits, findClashes, parseBoard, summarize } from "../src/explain.js";
 import { drawScene } from "./render.js";
 import { makeScenes } from "./scenes.js";
 import { SAMPLES } from "./samples.js";
@@ -105,7 +105,7 @@ function say(...lines) {
   }));
 }
 
-function judge(allowTrial) {
+function judge() {
   resetResult();
   const puzzle = readBoard();
   say("判定しています…");
@@ -124,9 +124,9 @@ function judge(allowTrial) {
     finish();
     say(`判定中に問題が起きました: ${e.message}`);
   };
-  worker.postMessage({ puzzle, allowTrial });
+  worker.postMessage({ puzzle });
 }
-$("explain").addEventListener("click", () => judge(false));
+$("explain").addEventListener("click", judge);
 
 function showResult(result) {
   for (const i of result.cells ?? []) inputs[i].classList.add("bad");
@@ -137,18 +137,56 @@ function showResult(result) {
       return say("この盤には解がありません。数字の入れ間違いがないか確かめてください。");
     case "multiple":
       return say("解が2つ以上あるので、論理だけでは決まりません。", "色の付いたマスは、見つけた2つの解で食い違うところです。");
+    case "stuck":
+      return say("解は1つですが、仮置きを使っても最後まで説明できませんでした。");
     case "needs-trial": {
       const button = document.createElement("button");
       button.textContent = "仮置きも使って解説";
-      button.addEventListener("click", () => judge(true));
-      return say("解は1つですが、今ある名前付きのテクニックだけでは最後まで解けません。", button);
+      button.addEventListener("click", () => {
+        button.remove();
+        openPlayer(result);
+        $("player").scrollIntoView({ block: "start" });
+      });
+      return say(rankLine(result), "解は1つですが、名前付きのテクニックだけでは最後まで解けません。", techniqueList(result), button);
     }
-    case "stuck":
-      return say("解は1つですが、仮置きを使っても最後まで説明できませんでした。");
     default:
-      say(`解は1つです。${result.steps.length}手で、すべて説明できます。必要ランクは${result.rank}です。`);
+      say(rankLine(result), `解は1つです。${result.steps.length}手で、すべて説明できます。`, techniqueList(result));
       openPlayer(result);
+      $("verdict").scrollIntoView({ block: "start" }); // ランクと一覧のすぐ下に解説が続く
   }
+}
+
+const RANK_NAMES = ["", "数字が直接決まる手", "絞り込み", "数字の組", "1つの数字を盤面全体で見る手", "短い場合分け", "仮置き"];
+
+function rankLine({ rank }) {
+  const p = document.createElement("p");
+  p.className = "rank";
+  const strong = document.createElement("strong");
+  strong.textContent = `ランク${rank}`;
+  p.append(strong, `（${RANK_NAMES[rank]}が必要）`);
+  return p;
+}
+
+/** 使うテクニックの一覧。押すと、最初に使う手へ移る */
+function techniqueList(result) {
+  const list = document.createElement("ul");
+  list.className = "techniques";
+  list.setAttribute("aria-label", "使うテクニック");
+  for (const { name, rank, count, first } of summarize(result.steps)) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    const label = document.createElement("span");
+    label.textContent = `ランク${rank}`;
+    button.append(label, name, ` ${count}回`);
+    button.title = "最初に使う手を見る";
+    button.addEventListener("click", () => {
+      if ($("player").hidden) openPlayer(result);
+      jumpToStep(first);
+    });
+    li.append(button);
+    list.append(li);
+  }
+  return list;
 }
 
 // ---- 再生 ----
@@ -175,17 +213,18 @@ function openPlayer(result) {
     name.textContent = step.name;
     text.textContent = describe(step);
     button.append(no, name, text);
-    button.addEventListener("click", () => {
-      stop();
-      show(1 + i * 2);
-      $("stage").scrollIntoView({ block: "nearest" });
-    });
+    button.addEventListener("click", () => jumpToStep(i));
     li.append(button);
     return li;
   }));
   $("player").hidden = false;
   show(0);
-  $("player").scrollIntoView({ block: "start" });
+}
+
+function jumpToStep(i) {
+  stop();
+  show(1 + i * 2);
+  $("stage").scrollIntoView({ block: "nearest" });
 }
 
 function show(n) {

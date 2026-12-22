@@ -6,7 +6,7 @@ import { rows } from "./puzzles.js";
 
 test("ランク1の手は読み上げず短く、ランク2以上の手だけを読み上げる", () => {
   for (const { puzzle } of rows.filter((_, i) => i % 40 === 0)) {
-    const result = explain(puzzle, { allowTrial: true });
+    const result = explain(puzzle);
     const scenes = makeScenes(result);
     assert.equal(scenes.length, result.steps.length * 2 + 2);
     for (const s of scenes) {

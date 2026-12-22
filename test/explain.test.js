@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { explain, parseBoard } from "../src/explain.js";
+import { explain, parseBoard, summarize } from "../src/explain.js";
 import { TECHNIQUES, applyStep, createState, describe, rate } from "../src/techniques.js";
 import { rows } from "./puzzles.js";
 
@@ -36,10 +36,14 @@ test("選んだ道筋は、どの手もその時点で成り立ち、正解に�
   assert.ok(after < before);
 });
 
-test("仮置きを許すと、残りの問題も説明できる", () => {
+test("仮置きが必要な問題も、仮置きを含めれば説明できる", () => {
   for (const { puzzle, solution } of rows.filter((_, i) => i >= 3000 && i % 40 === 0)) {
-    const result = explain(puzzle, { allowTrial: true });
-    assert.equal(result.kind, "ok");
+    const result = explain(puzzle);
+    assert.equal(result.kind, result.rank === 6 ? "needs-trial" : "ok");
+    const used = summarize(result.steps);
+    assert.equal(used[0].rank, result.rank);
+    assert.equal(used.reduce((n, u) => n + u.count, 0), result.steps.length);
+    for (const u of used) assert.equal(result.steps[u.first].name, u.name);
     const state = createState(puzzle);
     for (const s of result.steps) {
       assert.doesNotMatch(describe(s), /undefined|null|NaN/);
