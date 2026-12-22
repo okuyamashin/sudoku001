@@ -4,8 +4,7 @@ import { drawScene } from "./render.js";
 import { makeScenes } from "./scenes.js";
 import { SAMPLES } from "./samples.js";
 import { exportVideo } from "./video.js";
-import { isLoaded, load, synthesize, unavailableReason } from "./irodori.js";
-import { canSpeak, onVoicesChanged, silence, speakWithBrowser, speakWithIrodori } from "./voice.js";
+import { canSpeak, onVoicesChanged, silence, speak } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const narrow = matchMedia("(max-width: 720px)");
@@ -260,71 +259,24 @@ function advance() {
 /** 読み上げる場面は読み終わるまで、それ以外は決めた秒数だけ見せてから次へ進む */
 function schedule() {
   const { speech, seconds } = scenes[position];
-  const voice = $("voice").value;
-  const start = performance.now();
-  // 音声が鳴らせずすぐ終わった場合も、読むのに必要な時間は見せる
-  const next = (error) => {
-    if (error) $("voice-status").textContent = `音声を出せませんでした: ${error.message}`;
-    const rest = (seconds * 1000) / speed() - (performance.now() - start);
-    timer = setTimeout(advance, Math.max(400 / speed(), rest));
-  };
-  prepareAhead();
-  if (speech && voice === "irodori" && isLoaded()) speakWithIrodori(speech, speed(), next);
-  else if (speech && voice === "browser" && canSpeak()) speakWithBrowser(speech, speed(), next);
-  else timer = setTimeout(advance, (seconds * 1000) / speed());
-}
-
-/** Irodori は合成に数秒かかるので、少し先の説明まで作っておく */
-function prepareAhead() {
-  if ($("voice").value !== "irodori" || !isLoaded()) return;
-  scenes.slice(position).filter((s) => s.speech).slice(0, 3).forEach((s) => synthesize(s.speech).catch(() => {}));
-}
-
-// ---- 声の選択 ----
-
-let chosenVoice = "browser"; // 実際に使っている声
-
-function useVoice(voice) {
-  chosenVoice = voice;
-  $("voice").value = voice;
-  $("irodori-setup").hidden = true;
-  prepareAhead();
+  if (speech && $("voice").checked && canSpeak()) {
+    // 音声が鳴らせずすぐ終わった場合も、読むのに必要な時間は見せる
+    const start = performance.now();
+    speak(speech, speed(), () => {
+      const rest = (seconds * 1000) / speed() - (performance.now() - start);
+      timer = setTimeout(advance, Math.max(400 / speed(), rest));
+    });
+  } else {
+    timer = setTimeout(advance, (seconds * 1000) / speed());
+  }
 }
 
 function updateVoice() {
-  const option = $("voice").querySelector('[value="browser"]');
-  option.disabled = !canSpeak();
-  if (chosenVoice === "browser") $("voice").value = canSpeak() ? "browser" : "none";
+  $("voice").disabled = !canSpeak();
+  $("voice-label").title = canSpeak() ? "" : "このブラウザには日本語の音声がありません";
 }
 onVoicesChanged(updateVoice);
 updateVoice();
-
-$("voice").addEventListener("change", async () => {
-  const wanted = $("voice").value;
-  $("voice-status").textContent = "";
-  stop();
-  if (wanted !== "irodori" || isLoaded()) return useVoice(wanted);
-  $("voice").value = chosenVoice; // 準備ができるまでは、今の声のままにする
-  const reason = await unavailableReason();
-  if (reason) $("voice-status").textContent = reason;
-  else $("irodori-setup").hidden = false;
-});
-$("irodori-cancel").addEventListener("click", () => ($("irodori-setup").hidden = true));
-$("irodori-load").addEventListener("click", async () => {
-  $("irodori-setup").hidden = true;
-  $("voice").disabled = true;
-  $("voice-status").textContent = "Irodoriを準備しています…";
-  try {
-    await load((p) => ($("voice-status").textContent = `Irodoriを準備しています… ${Math.floor(p * 100)}%`));
-    stop();
-    useVoice("irodori");
-    $("voice-status").textContent = "Irodoriの声を使えます。動画にも声が入ります。";
-  } catch (e) {
-    $("voice-status").textContent = `準備できませんでした: ${e.message}`;
-  } finally {
-    $("voice").disabled = false;
-  }
-});
 
 $("play").addEventListener("click", () => {
   if (playing) return stop();
@@ -357,12 +309,11 @@ $("export").addEventListener("click", async () => {
   const job = (exporting = new AbortController());
   $("export").textContent = "中止";
   $("video-out").hidden = true;
-  $("export-status").textContent = "準備しています…";
+  $("export-status").textContent = "0%";
   try {
     const blob = await exportVideo(scenes, {
       layout: $("layout").value, speed: speed(), signal: job.signal,
-      synthesize: $("voice").value === "irodori" && isLoaded() ? synthesize : null,
-      onProgress: (p, label) => ($("export-status").textContent = `${label} ${Math.floor(p * 100)}%`),
+      onProgress: (p) => ($("export-status").textContent = `${Math.floor(p * 100)}%`),
     });
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     videoUrl = URL.createObjectURL(blob);
