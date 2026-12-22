@@ -1,7 +1,8 @@
-// X-Wing の説明動画の絵コンテを作る。
-// 使い方: node videos/x-wing/build.js
+// テクニック説明動画の絵コンテを作る。使い方: node videos/storyboard.js x-wing
 import { writeFileSync } from "node:fs";
-import { has, scenes, speak } from "./scenes.js";
+
+const folder = new URL(`${process.argv[2]}/`, import.meta.url);
+const { has, name, scenes, speak } = await import(new URL("scenes.js", folder));
 
 // ---- 描画 ----
 const S = 40, M = 6;
@@ -11,7 +12,7 @@ const mid = (i) => xy(i).map((v) => v + S / 2);
 function board(s) {
   const st = s.b.before, o = [];
   const rect = (i, fill, extra = "") => { const [x, y] = xy(i); o.push(`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${fill}" ${extra}/>`); };
-  for (const cells of s.bands ?? []) for (const i of cells) rect(i, "#1f5fae", 'opacity=".12"');
+  for (const i of new Set((s.bands ?? []).flat())) rect(i, "#1f5fae", 'opacity=".12"');
   for (const i of s.gone ?? []) rect(i, "#fbdad7");
   if (s.placed !== undefined) rect(s.placed, "#cfe8d4");
   for (let k = 0; k <= 9; k++) {
@@ -21,8 +22,14 @@ function board(s) {
   // 線は数字の後ろに描く
   if (s.box) { const [x, y] = mid(Math.min(...s.ring)), [x2, y2] = mid(Math.max(...s.ring)); o.push(`<rect x="${x}" y="${y}" width="${x2 - x}" height="${y2 - y}" fill="none" stroke="#f0b660" stroke-width="2.5" stroke-dasharray="6 4"/>`); }
   for (const [p, r] of s.line ?? []) { const [x, y] = mid(p), [x2, y2] = mid(r); o.push(`<path d="M${x} ${y}L${x2} ${y2}" stroke="#f0b660" stroke-width="5"/>`); }
+  if (s.ray) { const [x, y] = mid(s.ray[0]), [x2, y2] = mid(s.ray[1]); o.push(`<path d="M${x} ${y}L${x2} ${y2}" stroke="#f0b660" stroke-width="5"/><circle cx="${x}" cy="${y}" r="16" fill="#fff" stroke="#e08a00" stroke-width="2.5"/>`); }
+  if (s.arrow) {
+    const [x, y] = mid(s.arrow[0]), [x2, y2] = mid(s.arrow[1]), [ux, uy] = [Math.sign(x2 - x), Math.sign(y2 - y)], [ex, ey] = [x2 + ux * 6, y2 + uy * 6];
+    o.push(`<path d="M${x} ${y}L${ex} ${ey}" stroke="#f0b660" stroke-width="6"/><path d="M${ex + ux * 14} ${ey + uy * 14}L${ex + uy * 11} ${ey + ux * 11}L${ex - uy * 11} ${ey - ux * 11}Z" fill="#f0b660"/>`);
+  }
   for (let i = 0; i < 81; i++) {
     const [x, y] = mid(i);
+    if (s.no?.includes(i) && !s.ring?.includes(i)) o.push(`<text x="${x}" y="${y + 8}" font-size="22" font-weight="700" fill="#9aa4af">×</text>`);
     if (st.cells[i]) {
       const given = s.b.puzzle[i] !== "0", hot = i === s.placed;
       o.push(`<text x="${x}" y="${y + 9}" font-size="25" font-weight="${given || hot ? 700 : 400}" fill="${hot ? "#1c7a37" : given ? "#1d2733" : "#6b7785"}">${st.cells[i]}</text>`);
@@ -55,8 +62,8 @@ const cards = scenes.map((s, n) => {
 }).join("\n");
 const letters = scenes.reduce((n, s) => n + speak(s.say).length, 0);
 
-writeFileSync(new URL("storyboard.html", import.meta.url), `<!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>X-Wing 説明動画の絵コンテ</title>
+writeFileSync(new URL("storyboard.html", folder), `<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${name} 説明動画の絵コンテ</title>
 <style>
 body { margin: 0 auto; max-width: 900px; padding: 32px 20px 64px; font: 16px/1.8 "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1d2733; background: #fbf9f5; }
 h1 { font-size: 26px; margin: 0; } .sum { color: #5b6673; margin: 4px 0 24px; }
@@ -66,7 +73,7 @@ h2 { font-size: 19px; margin: 0 0 8px; } .t { margin: 0; color: #5b6673; font-si
 .say { margin: 0 0 12px; font-size: 17px; } .note { margin: 0; color: #5b6673; font-size: 14px; } ol { margin: 0 0 12px; padding-left: 1.4em; }
 @media (max-width: 700px) { section { grid-template-columns: 1fr; gap: 14px; } }
 </style></head><body>
-<h1>X-Wing 説明動画の絵コンテ</h1>
+<h1>${name} 説明動画の絵コンテ</h1>
 <p class="sum">約${time(clock)}、${scenes.length}場面。読み上げ${letters}文字。大きい文字が台本、小さい文字が画面の動きです。</p>
 ${cards}
 </body></html>

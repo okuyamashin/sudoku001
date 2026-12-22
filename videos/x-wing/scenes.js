@@ -1,6 +1,8 @@
 // X-Wing の説明動画の台本。書いてある事実は、読み込むたびに盤面と照合する。
 import { TECHNIQUES, applyStep, createState, findAll, solveByLogic } from "../../src/techniques.js";
 
+export const name = "X-Wing";
+
 function check(ok, message = "台本と盤面が合わない") {
   if (!ok) throw new Error(message);
 }
