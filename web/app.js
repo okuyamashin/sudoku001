@@ -1,0 +1,252 @@
+import { cellName, describe } from "../src/techniques.js";
+import { parseBoard } from "../src/explain.js";
+import { drawScene } from "./render.js";
+import { makeScenes } from "./scenes.js";
+import { SAMPLES } from "./samples.js";
+import { exportVideo } from "./video.js";
+
+const $ = (id) => document.getElementById(id);
+const narrow = matchMedia("(max-width: 720px)");
+
+// ---- 入力 ----
+
+const inputs = [...Array(81).keys()].map((i) => {
+  const input = document.createElement("input");
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", cellName(i));
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("input", () => {
+    const board = parseBoard(input.value);
+    if (board) return setBoard(board); // 盤全体をマスに貼り付けた場合
+    input.value = input.value.normalize("NFKC").replace(/[^1-9]/g, "").slice(-1);
+    boardChanged();
+  });
+  input.addEventListener("keydown", (e) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    inputs[i + move]?.focus();
+  });
+  $("grid").append(input);
+  return input;
+});
+const readBoard = () => inputs.map((x) => x.value || "0").join("");
+
+function setBoard(board) {
+  inputs.forEach((x, i) => (x.value = board[i] === "0" ? "" : board[i]));
+  boardChanged();
+}
+
+/** 盤が変わったら、前の判定と解説を片付ける */
+function boardChanged() {
+  $("paste").value = readBoard();
+  resetResult();
+}
+
+function resetResult() {
+  cancelWork();
+  inputs.forEach((x) => x.classList.remove("bad"));
+  $("verdict").replaceChildren();
+  $("player").hidden = true;
+  $("explain").disabled = false;
+}
+
+$("paste").addEventListener("input", () => {
+  const board = parseBoard($("paste").value);
+  if (board) return setBoard(board);
+  resetResult();
+  const count = $("paste").value.normalize("NFKC").replace(/[^0-9.]/g, "").length;
+  if (count) say(`あと${count < 81 ? `${81 - count}文字足りません` : `${count - 81}文字多いです`}。`);
+});
+$("clear").addEventListener("click", () => setBoard("0".repeat(81)));
+for (const { name, puzzle } of SAMPLES) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.addEventListener("click", () => setBoard(puzzle));
+  $("samples").append(button);
+}
+
+// ---- 判定 ----
+
+let worker = null;
+let exporting = null;
+
+function cancelWork() {
+  worker?.terminate();
+  worker = null;
+  exporting?.abort();
+  stop();
+}
+
+function say(...lines) {
+  $("verdict").replaceChildren(...lines.map((line) => {
+    if (line instanceof Node) return line;
+    const p = document.createElement("p");
+    p.textContent = line;
+    return p;
+  }));
+}
+
+function judge(allowTrial) {
+  resetResult();
+  const puzzle = readBoard();
+  say("判定しています…");
+  $("explain").disabled = true;
+  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  const finish = () => {
+    worker?.terminate();
+    worker = null;
+    $("explain").disabled = false;
+  };
+  worker.onmessage = ({ data }) => {
+    finish();
+    showResult(data);
+  };
+  worker.onerror = (e) => {
+    finish();
+    say(`判定中に問題が起きました: ${e.message}`);
+  };
+  worker.postMessage({ puzzle, allowTrial });
+}
+$("explain").addEventListener("click", () => judge(false));
+
+function showResult(result) {
+  for (const i of result.cells ?? []) inputs[i].classList.add("bad");
+  switch (result.kind) {
+    case "clash":
+      return say("同じ行・列・ブロックに同じ数字があります。色の付いたマスを確かめてください。");
+    case "none":
+      return say("この盤には解がありません。数字の入れ間違いがないか確かめてください。");
+    case "multiple":
+      return say("解が2つ以上あるので、論理だけでは決まりません。", "色の付いたマスは、見つけた2つの解で食い違うところです。");
+    case "needs-trial": {
+      const button = document.createElement("button");
+      button.textContent = "仮置きも使って解説";
+      button.addEventListener("click", () => judge(true));
+      return say("解は1つですが、今ある名前付きのテクニックだけでは最後まで解けません。", button);
+    }
+    case "stuck":
+      return say("解は1つですが、仮置きを使っても最後まで説明できませんでした。");
+    default:
+      say(`解は1つです。${result.steps.length}手で、すべて説明できます。必要ランクは${result.rank}です。`);
+      openPlayer(result);
+  }
+}
+
+// ---- 再生 ----
+
+let scenes = [];
+let position = 0;
+let timer = null;
+
+const speed = () => Number($("speed").value);
+
+function openPlayer(result) {
+  scenes = makeScenes(result);
+  $("seek").max = scenes.length - 1;
+  $("layout").value = narrow.matches ? "tall" : "wide";
+  $("video-out").hidden = true;
+  $("export-status").textContent = "";
+  $("steps").replaceChildren(...result.steps.map((step, i) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    const no = document.createElement("span");
+    const name = document.createElement("b");
+    const text = document.createElement("span");
+    no.textContent = i + 1;
+    name.textContent = step.name;
+    text.textContent = describe(step);
+    button.append(no, name, text);
+    button.addEventListener("click", () => {
+      stop();
+      show(1 + i * 2);
+      $("stage").scrollIntoView({ block: "nearest" });
+    });
+    li.append(button);
+    return li;
+  }));
+  $("player").hidden = false;
+  show(0);
+  $("player").scrollIntoView({ block: "start" });
+}
+
+function show(n) {
+  position = Math.max(0, Math.min(scenes.length - 1, n));
+  const scene = scenes[position];
+  drawScene($("stage"), scene, narrow.matches ? "tall" : "wide");
+  $("seek").value = position;
+  $("prev").disabled = position === 0;
+  $("next").disabled = position === scenes.length - 1;
+  $("caption").textContent = scene.type === "focus"
+    ? `${scene.title}。${scene.reason}`
+    : scene.type === "result" ? scene.result : `${scene.title}。${scene.reason}`;
+  $("steps").querySelector("[aria-current]")?.removeAttribute("aria-current");
+  if (scene.step) $("steps").children[scene.index].firstChild.setAttribute("aria-current", "step");
+}
+
+function stop() {
+  clearTimeout(timer);
+  timer = null;
+  $("play").textContent = "再生";
+}
+
+function schedule() {
+  timer = setTimeout(() => {
+    show(position + 1);
+    if (position === scenes.length - 1) stop();
+    else schedule();
+  }, (scenes[position].seconds * 1000) / speed());
+}
+
+$("play").addEventListener("click", () => {
+  if (timer) return stop();
+  if (position === scenes.length - 1) show(0);
+  $("play").textContent = "一時停止";
+  schedule();
+});
+$("prev").addEventListener("click", () => {
+  stop();
+  show(position - 1);
+});
+$("next").addEventListener("click", () => {
+  stop();
+  show(position + 1);
+});
+$("seek").addEventListener("input", () => {
+  stop();
+  show(Number($("seek").value));
+});
+narrow.addEventListener("change", () => scenes.length && show(position));
+
+// ---- 動画 ----
+
+let videoUrl = null;
+
+$("export").addEventListener("click", async () => {
+  if (exporting) return exporting.abort();
+  stop();
+  const job = (exporting = new AbortController());
+  $("export").textContent = "中止";
+  $("video-out").hidden = true;
+  $("export-status").textContent = "0%";
+  try {
+    const blob = await exportVideo(scenes, {
+      layout: $("layout").value, speed: speed(), signal: job.signal,
+      onProgress: (p) => ($("export-status").textContent = `${Math.floor(p * 100)}%`),
+    });
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = URL.createObjectURL(blob);
+    $("video").src = videoUrl;
+    $("download").href = videoUrl;
+    $("video-out").hidden = false;
+    $("export-status").textContent = `できました（${(blob.size / 1e6).toFixed(1)}MB）`;
+  } catch (e) {
+    $("export-status").textContent = job.signal.aborted ? "中止しました" : e.message;
+  } finally {
+    exporting = null;
+    $("export").textContent = "動画を作る";
+  }
+});
+
+setBoard(SAMPLES[3].puzzle);

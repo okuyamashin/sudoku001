@@ -227,7 +227,7 @@ function linkedEnds(state, d, linkA, linkB, joined) {
       if (!eliminations.length) continue;
       steps.push({
         house: `${linkA.house.name}と${linkB.house.name}`,
-        cells: [a1, b1, a2, b2], ends: [a2, b2], digits: [d], placements: [], eliminations,
+        cells: [a1, b1, a2, b2], digits: [d], placements: [], eliminations,
       });
     }
   }
@@ -318,7 +318,9 @@ function bentTriple(state, pivotSize) {
       if (!eliminations.length) return;
       const [z] = digitsOf(shared);
       const others = digitsOf((p | ma | mb) & ~shared);
-      steps.push({ cells: [pivot, a, b], digits: [...others, z], placements: [], eliminations });
+      // 軸がこの数字なら、このマスが Z になる
+      const branches = others.map((digit) => ({ digit, cell: ma & bitOf(digit) ? a : b }));
+      steps.push({ cells: [pivot, a, b], digits: [...others, z], branches, placements: [], eliminations });
     });
   }
   return steps;
@@ -428,15 +430,20 @@ function refute(state, cell, digit) {
   }
 }
 
+/** 候補 1 つだけを仮置きで調べる。消せなければ null */
+export function tryCandidate(state, cell, digit) {
+  if (!(state.cands[cell] & bitOf(digit))) return null;
+  const found = refute(state, cell, digit);
+  return found && { cells: [cell], digits: [digit], ...found, placements: [], eliminations: [{ cell, digit }] };
+}
+
 /** 仮置き。矛盾した候補を消す手だけを、矛盾までの手数が少ない順に返す */
 function trial(state) {
   const steps = [];
   state.cands.forEach((mask, cell) => {
     for (const digit of digitsOf(mask)) {
-      const found = refute(state, cell, digit);
-      if (found) {
-        steps.push({ cells: [cell], digits: [digit], ...found, placements: [], eliminations: [{ cell, digit }] });
-      }
+      const step = tryCandidate(state, cell, digit);
+      if (step) steps.push(step);
     }
   });
   return steps.sort((a, b) => a.chain.length - b.chain.length);
@@ -470,7 +477,7 @@ export const MAX_RANK = Math.max(...TECHNIQUES.map((t) => t.rank));
 
 // ---- 判定 ----
 
-const label = (t, step) => ({ technique: t.id, name: t.name, rank: t.rank, ...step });
+export const label = (t, step) => ({ technique: t.id, name: t.name, rank: t.rank, ...step });
 
 /** 今の盤面に当てはまる手をすべて返す。仮置きは、他の手が 1 つもないときだけ調べる */
 export function findAll(state, techniques = TECHNIQUES) {
@@ -517,54 +524,75 @@ export function rate(puzzle) {
   return { rank, hardSteps: result.steps.filter((s) => s.rank === rank).length, ...result };
 }
 
+const listCells = (cells) => cells.map(cellName).join("、");
+
+/** 手の結果を日本語にする */
+export function describeResult(step) {
+  if (step.placements.length) {
+    return step.placements.map((p) => `${cellName(p.cell)}に${p.digit}が入る`).join("、");
+  }
+  const byDigit = Map.groupBy(step.eliminations, (e) => e.digit);
+  return [...byDigit].sort((a, b) => a[0] - b[0])
+    .map(([d, es]) => `${listCells(es.map((e) => e.cell))}の${d}`).join("と、") + "を消す";
+}
+
 /** 手の理由を日本語にする */
-export function describe(step) {
-  const cells = step.cells.map(cellName).join("、");
+export function describeReason(step) {
+  const cells = listCells(step.cells);
   const digits = step.digits.join("・");
-  const removed = step.eliminations.map((e) => `${cellName(e.cell)}の${e.digit}`).join("、");
   switch (step.technique) {
     case "full-house":
-      return `${step.house}の空きは${cells}だけなので、${digits}が入る`;
+      return `${step.house}の空きは${cells}だけ`;
     case "hidden-single":
       return `${step.house}で${digits}が入る場所は${cells}だけ`;
     case "naked-single":
       return `${cells}に入る数字は${digits}だけ`;
     case "pointing":
     case "claiming":
-      return `${step.house}の${digits}は${step.target}と重なる部分にしか入らないので、${removed}を消す`;
+      return `${step.house}の${digits}は、${step.target}と重なる部分にしか入らない`;
     case "x-wing":
     case "swordfish":
     case "jellyfish":
-      return `${step.house}の${digits}は${step.target}にしか入らないので、${removed}を消す`;
+      return `${step.house}の${digits}は、${step.target}にしか入らない`;
     case "skyscraper":
-    case "two-string-kite":
-      return `${step.house}の${digits}の入り方から、${step.ends.map(cellName).join("か")}のどちらかは必ず${digits}なので、${removed}を消す`;
+    case "two-string-kite": {
+      const [a1, b1, a2, b2] = step.cells.map(cellName);
+      const [first, second] = step.house.split("と");
+      return `${first}の${digits}は${a1}か${a2}、${second}の${digits}は${b1}か${b2}。${a1}と${b1}は同時には${digits}にならないので、${a2}か${b2}のどちらかは必ず${digits}`;
+    }
     case "simple-colouring": {
-      const [a, b] = step.colours.map((g) => `「${g.map(cellName).join("、")}」`);
-      return step.wrong
-        ? `${digits}は${a}か${b}のどちらか一方の組にすべて入るが、「${step.wrong.map(cellName).join("、")}」は同じ行・列・ブロックで重なるので、${removed}を消す`
-        : `${digits}は${a}か${b}のどちらか一方の組にすべて入り、どちらでも重なるので、${removed}を消す`;
+      if (step.wrong) {
+        const wrong = listCells(step.wrong);
+        return `${digits}は、${wrong}の組か、もう一方の組のどちらかにすべて入る。しかし${wrong}の組は同じ行・列・ブロックで重なるので誤り`;
+      }
+      const [a, b] = step.colours.map(listCells);
+      return `${digits}は、${a}の組か、${b}の組のどちらかにすべて入る。消すマスは、どちらの組からも見えている`;
     }
     case "xy-wing":
     case "xyz-wing": {
-      const [pivot, ...wings] = step.cells.map(cellName);
-      const spots = step.technique === "xy-wing" ? wings : [pivot, ...wings];
-      return `${pivot}がどの数字でも、${spots.join("、")}のどれかは必ず${step.digits[2]}なので、${removed}を消す`;
+      const pivot = cellName(step.cells[0]);
+      const z = step.digits[2];
+      const cases = step.branches.map((b) => `${b.digit}なら${cellName(b.cell)}が${z}`);
+      if (step.technique === "xyz-wing") cases.push(`${z}ならそのマス自身が${z}`);
+      return `${pivot}が${cases.join("、")}になる。どの場合も、この${cases.length}マスのどれかは必ず${z}`;
+    }
+    case "w-wing": {
+      const [a, b] = step.cells.map(cellName);
+      return `${a}と${b}がどちらも${step.digits[0]}だと、${step.house}に${step.digits[0]}の入る場所がなくなる。だから、どちらかは必ず${step.digits[1]}`;
     }
     case "trial": {
       const chain = step.chain.map((c) => `${cellName(c.cell)}が${c.digit}`).join(" → ");
       const end = step.conflict.house
         ? `${step.conflict.house}に${step.conflict.digit}の入る場所がなくなる`
         : `${cellName(step.conflict.cell)}に入る数字がなくなる`;
-      return `${cells}を${digits}とすると、${chain ? `${chain} となり、` : ""}${end}。だから${digits}ではない（${step.chain.length}手読み）`;
-    }
-    case "w-wing": {
-      const [a, b] = step.cells.map(cellName);
-      return `${step.house}の${step.digits[0]}の入り方から、${a}か${b}のどちらかは必ず${step.digits[1]}なので、${removed}を消す`;
+      return `${cells}を${digits}とすると、${chain ? `${chain} となり、` : ""}${end}（${step.chain.length}手読み）`;
     }
     default:
       return step.technique.startsWith("naked")
-        ? `${step.house}の${cells}は${digits}だけで埋まるので、${removed}を消す`
-        : `${step.house}で${digits}が入るのは${cells}だけなので、${removed}を消す`;
+        ? `${step.house}の${cells}は、${digits}だけで埋まる`
+        : `${step.house}で${digits}が入るのは、${cells}だけ`;
   }
 }
+
+/** 手の理由と結果をまとめて日本語にする */
+export const describe = (step) => `${describeReason(step)}。→ ${describeResult(step)}`;
