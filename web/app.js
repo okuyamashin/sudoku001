@@ -4,6 +4,7 @@ import { drawScene } from "./render.js";
 import { makeScenes } from "./scenes.js";
 import { SAMPLES } from "./samples.js";
 import { exportVideo } from "./video.js";
+import { canSpeak, onVoicesChanged, silence, speak } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 const narrow = matchMedia("(max-width: 720px)");
@@ -201,23 +202,47 @@ function show(n) {
   if (scene.step) $("steps").children[scene.index].firstChild.setAttribute("aria-current", "step");
 }
 
+let playing = false;
+
 function stop() {
+  playing = false;
   clearTimeout(timer);
-  timer = null;
+  silence();
   $("play").textContent = "再生";
 }
 
-function schedule() {
-  timer = setTimeout(() => {
-    show(position + 1);
-    if (position === scenes.length - 1) stop();
-    else schedule();
-  }, (scenes[position].seconds * 1000) / speed());
+function advance() {
+  show(position + 1);
+  if (position === scenes.length - 1) stop();
+  else schedule();
 }
 
+/** 読み上げる場面は読み終わるまで、それ以外は決めた秒数だけ見せてから次へ進む */
+function schedule() {
+  const { speech, seconds } = scenes[position];
+  if (speech && $("voice").checked && canSpeak()) {
+    // 音声が鳴らせずすぐ終わった場合も、読むのに必要な時間は見せる
+    const start = performance.now();
+    speak(speech, speed(), () => {
+      const rest = (seconds * 1000) / speed() - (performance.now() - start);
+      timer = setTimeout(advance, Math.max(400 / speed(), rest));
+    });
+  } else {
+    timer = setTimeout(advance, (seconds * 1000) / speed());
+  }
+}
+
+function updateVoice() {
+  $("voice").disabled = !canSpeak();
+  $("voice-label").title = canSpeak() ? "" : "このブラウザには日本語の音声がありません";
+}
+onVoicesChanged(updateVoice);
+updateVoice();
+
 $("play").addEventListener("click", () => {
-  if (timer) return stop();
+  if (playing) return stop();
   if (position === scenes.length - 1) show(0);
+  playing = true;
   $("play").textContent = "一時停止";
   schedule();
 });
