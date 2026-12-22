@@ -1,2 +1,3 @@
 # videos/make.py で作り直せる完成動画
 videos/*/*.mp4
+.DS_Store
