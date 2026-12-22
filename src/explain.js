@@ -10,9 +10,13 @@ const PLACING = TECHNIQUES.filter((t) => t.rank === 1);
 const copy = (state) => ({ ...state, cells: [...state.cells], cands: [...state.cands] });
 const isSolved = (state) => state.cells.every(Boolean);
 
-/** 貼り付けられた文字から 81 文字の盤面を作る。罫線や改行は無視する */
+/** 盤面の文字だけを取り出し、空白を 0 にそろえる。罫線や改行は無視する */
+export const boardDigits = (text) =>
+  text.normalize("NFKC").replace(/[_*・?]/g, ".").replace(/[^0-9.]/g, "").replace(/\./g, "0");
+
+/** 貼り付けられた文字から 81 文字の盤面を作る。長さが違えば null */
 export function parseBoard(text) {
-  const board = text.normalize("NFKC").replace(/[_*・?]/g, ".").replace(/[^0-9.]/g, "").replace(/\./g, "0");
+  const board = boardDigits(text);
   return board.length === 81 ? board : null;
 }
 

@@ -1,5 +1,5 @@
 import { cellName, describe } from "../src/techniques.js";
-import { parseBoard } from "../src/explain.js";
+import { boardDigits, findClashes, parseBoard } from "../src/explain.js";
 import { drawScene } from "./render.js";
 import { makeScenes } from "./scenes.js";
 import { SAMPLES } from "./samples.js";
@@ -33,8 +33,12 @@ const inputs = [...Array(81).keys()].map((i) => {
 });
 const readBoard = () => inputs.map((x) => x.value || "0").join("");
 
-function setBoard(board) {
+function fillGrid(board) {
   inputs.forEach((x, i) => (x.value = board[i] === "0" ? "" : board[i]));
+}
+
+function setBoard(board) {
+  fillGrid(board);
   boardChanged();
 }
 
@@ -42,6 +46,14 @@ function setBoard(board) {
 function boardChanged() {
   $("paste").value = readBoard();
   resetResult();
+  markClashes();
+}
+
+/** 入力の途中でも、重複している数字に色を付ける */
+function markClashes() {
+  const clashes = findClashes(readBoard());
+  for (const i of clashes) inputs[i].classList.add("bad");
+  return clashes.length > 0;
 }
 
 function resetResult() {
@@ -53,11 +65,15 @@ function resetResult() {
 }
 
 $("paste").addEventListener("input", () => {
-  const board = parseBoard($("paste").value);
-  if (board) return setBoard(board);
+  // 打った分だけ盤面に出し、残りは空白にする。カーソルが動かないよう、入力欄は書き換えない
+  const digits = boardDigits($("paste").value);
+  fillGrid(digits.slice(0, 81).padEnd(81, "0"));
   resetResult();
-  const count = $("paste").value.normalize("NFKC").replace(/[^0-9.]/g, "").length;
-  if (count) say(`あと${count < 81 ? `${81 - count}文字足りません` : `${count - 81}文字多いです`}。`);
+  const lines = [];
+  if (digits.length > 81) lines.push(`${digits.length - 81}文字多いです。82文字目からは無視しています。`);
+  else if (digits.length && digits.length < 81) lines.push(`${digits.length}文字目まで入力済み。次は${cellName(digits.length)}です。残りは空白として表示しています。`);
+  if (markClashes()) lines.push("同じ行・列・ブロックに同じ数字があります。");
+  if (lines.length) say(...lines);
 });
 $("clear").addEventListener("click", () => setBoard("0".repeat(81)));
 for (const { name, puzzle } of SAMPLES) {
